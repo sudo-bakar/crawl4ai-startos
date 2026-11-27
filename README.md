@@ -12,8 +12,9 @@
 Crawl4AI is an LLM-oriented web crawler and scraper. Its Docker server exposes a
 REST API for crawling, screenshots, PDFs, and Markdown extraction, alongside a
 playground, a live monitor, and Model Context Protocol endpoints. This package
-runs that image with certificate and runtime security updates, and turns its API token into a StartOS action,
-because the token is what decides whether the server is reachable at all.
+runs that image with runtime patches for its browser driver and MCP transport,
+and turns its API token into a StartOS action, because the token is what decides
+whether the server is reachable at all.
 
 - **Upstream repo:** <https://github.com/unclecode/crawl4ai>
 - **Wrapper repo:** <https://github.com/Start9-Community/crawl4ai-startos>
@@ -39,13 +40,15 @@ because the token is what decides whether the server is reachable at all.
 
 ## Image and Container Runtime
 
-One upstream image with a permissions oneshot in front of it. The root `Dockerfile`
-upgrades its system CA bundle, certifi and Pillow, and replaces the private Node
-binary bundled with each of the Python Playwright and Patchright drivers with a
-patched release of the same major. Build guards reject a major change or a
-replacement that is not newer than the bundled runtime. The upstream and Node
-images are digest-pinned; Python driver packages and baked browser revisions stay
-unchanged.
+One upstream image with a permissions oneshot in front of it. The root
+`Dockerfile` applies a compatibility patch to the MCP WebSocket bridge and
+replaces the private Node binary bundled with the Python Patchright driver with
+a patched release of the same major; Playwright's driver already ships a patched
+Node, and the upstream image supplies a CA bundle that passes the
+compromised-root check, certifi, Pillow, Brotli, and the Python driver floors.
+Build guards reject a major change, a downgrade, a floor regression, or an MCP
+bridge patch that did not land. The upstream and Node images are digest-pinned;
+Python driver packages and baked browser revisions stay unchanged.
 
 | Property      | Value                          |
 | ------------- | ------------------------------ |
@@ -59,14 +62,15 @@ unchanged.
 | `crawl4ai-sub`       | The server — the one to `attach` to                    |
 | `crawl4ai-fixperms`  | The `fix-permissions` oneshot; exits before the server |
 
-The image's entrypoint resolves the gunicorn bind address from
-`CRAWL4AI_API_TOKEN`, generates an ephemeral Redis password if none is supplied,
-and then execs `supervisord`. Because supervisord has to be PID 1 to manage
-gunicorn and the in-container Redis, the daemon runs with `runAsInit`.
+The image's entrypoint resolves the gunicorn bind address from the configured
+credential (`CRAWL4AI_API_TOKEN`, or JWT enablement), generates an ephemeral
+Redis password if none is supplied, and then execs `supervisord`. Because
+supervisord has to be PID 1 to manage gunicorn and the in-container Redis, the
+daemon runs with `runAsInit`.
 
-A headless Chromium and its Playwright driver are baked into the image and are
-deliberately not backed by a volume — there is nothing to persist and nothing to
-download at boot.
+A headless Chromium and the Playwright and Patchright drivers are baked into the
+image and are deliberately not backed by a volume — there is nothing to persist
+and nothing to download at boot.
 
 Redis runs inside the container on loopback with a generated password, purely as
 the server's job queue. Its port is never bound and its snapshots are discarded
@@ -130,8 +134,8 @@ The interface opens on the playground; the REST API, the monitor's WebSocket,
 and the MCP endpoints all sit at the root of the same address. The API requires
 the token as an `Authorization: Bearer` header — but **the pages themselves do
 not**. `/playground/`, `/dashboard/` and `GET /health` are served to anyone who
-can reach the address; `/docs`, `/metrics`, `/hooks/info` and every crawl
-endpoint answer `401` without it. So an unauthenticated visitor gets the UI
+can reach the address; `/docs`, `/metrics`, `/hooks/info`, `/monitor/*` and every
+crawl endpoint require the token. So an unauthenticated visitor gets the UI
 shell and nothing it can do.
 
 The path carries a trailing slash deliberately. Uvicorn redirects the bare
@@ -201,11 +205,11 @@ One check, on the server daemon.
 | ---------- | --------------- | ------------------------- | ----- |
 | `crawl4ai` | "Web Interface" | `GET /health`             | 60 s  |
 
-`/health` is the one route exempt from authentication, so the check works before
-any client is configured. The generous grace period covers gunicorn starting its
-workers and Chromium initializing. A failure that persists past it means a
-worker failed to boot — the service logs carry the Python traceback, and a
-browser that cannot launch is the usual cause.
+`/health` is exempt from authentication, as are the static UI shells, so the
+check works before any client is configured. The generous grace period covers
+gunicorn starting its workers and Chromium initializing. A failure that persists
+past it means a worker failed to boot — the service logs carry the Python
+traceback, and a browser that cannot launch is the usual cause.
 
 ## Backups and Restore
 
@@ -214,32 +218,46 @@ The `main` volume is copied wholesale — `sdk.Backups.ofVolumes('main')`.
 What that is worth is almost entirely `store.json`: restoring it brings the
 install back on the same API token, so existing clients keep working. The
 `outputs` directory is copied too, but its contents expire an hour after they
-are written, so any restore performed later than that recovers an empty
-directory. Chromium and the Playwright driver are in the image's read-only
-layers and are never part of a backup.
+are written, so any restore performed later than that recovers no usable
+artifacts. Chromium and the browser drivers are in the image's read-only layers
+and are never part of a backup.
 
 ## Limitations and Differences
 
-1. **No LLM provider can be configured.** The `/llm` endpoint and LLM-backed
-   extraction need a provider key that this package does not expose. In `/md`,
-   only `f: "raw"` avoids provider resolution; `fit`, `bm25`, and `llm` may fail
+The package does not expose every upstream feature, and a few upstream defaults
+behave differently behind the StartOS proxy.
+
+1. **LLM-backed functions need a provider key that cannot be set here.** The
+   `/llm` endpoint, LLM extraction, and `/md` with `f: "llm"` need a provider key
+   this package does not expose. `/md` with `f: "raw"`, `fit`, or `bm25` works
    without one.
-2. **JavaScript execution and crawl hooks are off.** Upstream gates both behind
-   opt-in settings this package does not surface, so `/execute_js` and crawls
-   carrying hooks are refused. `/hooks/info` still answers.
-3. **Rate limiting counts the proxy, not the client.** Upstream's trusted-proxy
+2. **JavaScript execution, crawl hooks, and deep crawling are off.** Upstream
+   gates JavaScript and hooks behind opt-in settings this package does not
+   surface, so `/execute_js` and crawls carrying hooks are refused;
+   `/hooks/info` still answers. Deep crawling also requires an upstream opt-in
+   (`CRAWL4AI_ALLOW_DEEP_CRAWL=true`) that the package does not set, so requests
+   carrying a `deep_crawl_strategy` are refused.
+3. **Upstream's request-body hardening is in force.** Caller-supplied regexes,
+   JavaScript `wait_for`, `browser_mode`, and unknown Markdown options are
+   refused in request bodies; screenshot waits are capped; and chunked bodies
+   over 10 MiB get a `413`. API clients that use those fields must change.
+4. **All clients share one browser-context partition.** The server partitions
+   browser contexts by authenticated principal, but this package issues one
+   operator token, so every client is the same principal. JWT and per-client
+   isolation are not exposed.
+5. **Rate limiting counts the proxy, not the client.** Upstream's trusted-proxy
    list is empty, so every request appears to come from the StartOS reverse
    proxy and the limit is shared across all callers rather than applied per
    client.
-4. **Artifacts expire after an hour and the limit cannot be changed.** That is
+6. **Artifacts expire after an hour and the limit cannot be changed.** That is
    upstream's default; the package exposes no override, so screenshots and PDFs
    must be downloaded promptly.
-5. **A crawl is cancelled after five minutes.** Upstream's default per-request
+7. **A crawl is cancelled after five minutes.** Upstream's default per-request
    deadline (`limits.wall_clock_s`) is 300 seconds, and a request that exceeds
    it fails with a `504` instead of returning partial results. Synchronous
    requests and background jobs share the same handler, so both are subject to
    it. Larger jobs have to be split.
-6. **The playground and monitor are not self-contained, and load third-party
+8. **The playground and monitor are not self-contained, and load third-party
    scripts with no integrity pinning.** Upstream builds both pages from
    CodeMirror, highlight.js and clipboard.js on `cdnjs.cloudflare.com`,
    Tailwind's runtime compiler on `cdn.tailwindcss.com`, and a webfont from
@@ -253,8 +271,21 @@ layers and are never part of a backup.
    access to it. The package cannot correct this without replacing upstream's
    HTML. The REST and MCP surfaces are unaffected — nothing outside the browser
    touches a CDN.
-7. **The icon is a local rendering.** Upstream publishes no vector form of its
-   logo, so `icon.svg` is drawn to match rather than taken from the project.
+9. **Crawling memory stays resident between requests.** Upstream pools browsers
+   for reuse: one is created per crawl configuration and closed only once it has
+   been idle for five minutes — ten for a recently used one, and sooner as the
+   container approaches its own memory limit — while a browser's context is
+   recycled only after serving 200 pages. The daemon therefore idles far above
+   its start-up footprint once anything has been crawled: roughly 0.8 GiB RSS
+   observed after five single-page crawls on x86_64, against a 2 GiB
+   `hardwareRequirements` floor. On a host that runs other memory-hungry
+   services, browser-backed calls can push the whole box into swapping or an
+   OOM; verification reproduced a whole-host OOM at 3.8 GiB total RAM with
+   sibling services running, while the identical calls passed at 5.8 GiB. The
+   page-concurrency cap (`pool.max_pages`) is upstream configuration this
+   package does not surface.
+10. **The icon is a local rendering.** Upstream publishes no vector form of its
+    logo, so `icon.svg` is drawn to match rather than taken from the project.
 
 ---
 

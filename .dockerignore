@@ -1,2 +1,9 @@
 .git
 .gitmodules
+.startos
+.github
+node_modules
+javascript
+*.s9pk
+AGENTS.local.md
+TODO.md

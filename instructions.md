@@ -26,8 +26,8 @@ need JavaScript render properly.
 
 1. Open the service from your Dashboard. It will be showing a **Set API Token**
    task — run it.
-2. **Copy the token it gives you.** It is shown once. Every request you make
-   from now on needs it, and if you lose it your only option is to run the
+2. **Copy the token it gives you.** It is shown once. Every API request you
+   make from now on needs it, and if you lose it your only option is to run the
    action again and update everything that used the old one.
 3. Wait for the **Web Interface** health check to go green. The service restarts
    with the token applied, which takes a few seconds.
@@ -37,14 +37,22 @@ need JavaScript render properly.
    curl -H "Authorization: Bearer <your-token>" <address>/hooks/info
    ```
 
-   A valid token returns a list of hook actions. (`/health` answers without a
-   token, so it confirms the service is up but tells you nothing about the
-   token.)
+   A valid token returns the available hook actions. (`/health` answers without
+   a token, so it confirms the service is up but tells you nothing about the
+   token; the UI pages also need no token.)
 
 Throughout the rest of this page, `<address>` means the **Web Interface**
 address StartOS shows you, minus the trailing `/playground/` it opens on.
 
 ## Using Crawl4AI
+
+Crawl4AI makes its own outbound connections to every site you crawl. If you
+publish the Web Interface through a tunnel such as StartTunnel to keep your home
+IP private, route the server's outbound traffic through a tunnel too —
+otherwise the sites you crawl see your home IP. This package has no
+outbound-proxy setting, so the routing has to happen outside it: a VPN on the
+server, or a tunnel that carries the server's default route. If you use a tunnel
+only because your router cannot forward a port, there is nothing to change.
 
 ### Playground
 
@@ -66,8 +74,8 @@ the API directly and leave the playground alone.
 
 ### REST API
 
-Send `Authorization: Bearer <your-token>` on every request except `/health`. A
-minimal crawl:
+Send `Authorization: Bearer <your-token>` on every API request except `/health`
+(the UI pages need no token). A minimal crawl:
 
 ```bash
 curl -X POST \
@@ -109,12 +117,24 @@ soon as you have its id, and do not treat the server as storage.
 
 ## Limitations
 
-- **AI-powered extraction needs a provider key that cannot be set here.** The
-  `/llm` endpoint, LLM extraction, and the `fit`, `bm25`, and `llm` modes of
-  `/md` may fail. Use `/md` with `{"f":"raw"}` for extraction that needs no
-  provider.
-- **`/execute_js` and crawl hooks are turned off** and return an error. The
-  `/hooks/info` endpoint still works.
+- **LLM-backed extraction needs a provider key that cannot be set here.** The
+  `/llm` endpoint, LLM extraction, and `/md` with `f: "llm"` need a key this
+  package does not expose. `/md` with `f: "raw"`, `fit`, or `bm25` works without
+  one.
+- **`/execute_js`, crawl hooks, and deep crawling are turned off** and return an
+  error. The `/hooks/info` endpoint still works.
+- **Some advanced request fields are refused.** Caller-supplied regexes,
+  JavaScript `wait_for`, `browser_mode`, and unknown Markdown options are
+  rejected; screenshot waits are capped. Use the documented request fields.
+- **All API clients share one browser session partition.** The server isolates
+  browser contexts per authenticated principal, but this package gives every
+  client the same operator token.
+- **The bundled browser stays in memory between requests.** The server keeps its
+  browser open after a crawl so the next one starts faster, and it can take a
+  few minutes to close once idle. Plan for roughly a gigabyte of memory once the
+  service has been used, and give the host headroom if you run other
+  memory-hungry services alongside — on a small server, heavy crawling can push
+  it into swapping.
 - **A crawl is cancelled after five minutes** and fails with a timeout instead
   of returning partial results. Split large jobs into smaller ones.
 - **The playground and monitor load their interface from Cloudflare's CDN and

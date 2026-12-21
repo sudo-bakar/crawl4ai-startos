@@ -13,7 +13,7 @@ export const manifest = setupManifest({
   volumes: ['main'],
   images: {
     crawl4ai: {
-      source: { dockerTag: 'unclecode/crawl4ai:0.9.4' },
+      source: { dockerBuild: {} },
       arch: ['x86_64', 'aarch64'],
     },
   },
@@ -21,5 +21,4 @@ export const manifest = setupManifest({
   hardwareRequirements: {
     ram: 2 * 1024 ** 3,
   },
-  dependencies: {},
 })

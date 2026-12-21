@@ -12,7 +12,7 @@
 Crawl4AI is an LLM-oriented web crawler and scraper. Its Docker server exposes a
 REST API for crawling, screenshots, PDFs, and Markdown extraction, alongside a
 playground, a live monitor, and Model Context Protocol endpoints. This package
-runs that image unmodified and turns its API token into a StartOS action,
+runs that image with certificate and runtime security updates, and turns its API token into a StartOS action,
 because the token is what decides whether the server is reachable at all.
 
 - **Upstream repo:** <https://github.com/unclecode/crawl4ai>
@@ -39,7 +39,13 @@ because the token is what decides whether the server is reachable at all.
 
 ## Image and Container Runtime
 
-One upstream image, run unmodified, with a permissions oneshot in front of it.
+One upstream image with a permissions oneshot in front of it. The root `Dockerfile`
+upgrades its system CA bundle, certifi and Pillow, and replaces the private Node
+binary bundled with each of the Python Playwright and Patchright drivers with a
+patched release of the same major. Build guards reject a major change or a
+replacement that is not newer than the bundled runtime. The upstream and Node
+images are digest-pinned; Python driver packages and baked browser revisions stay
+unchanged.
 
 | Property      | Value                          |
 | ------------- | ------------------------------ |
@@ -165,6 +171,9 @@ One action, used once for setup and thereafter for rotation.
 - **Cost** — a container restart, a few seconds.
 - **Repeat safety** — safe to repeat, but not idempotent: every run mints a new
   token and invalidates the old one. Every client has to be updated.
+- **Confirmation** — when a token is already stored, StartOS asks the user to
+  confirm before the action replaces it. The first run, with no token stored,
+  runs without asking.
 - **What happens next** — the daemon restarts on the new token and the web
   interface health check goes green again.
 - **Outputs** — the token itself, masked and copyable. It is shown once per run;

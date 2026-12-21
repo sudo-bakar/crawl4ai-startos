@@ -11,6 +11,7 @@ export const manifest = setupManifest({
   donationUrl: 'https://github.com/sponsors/unclecode',
   description: { short, long },
   volumes: ['main'],
+  sharedVolumes: true,
   images: {
     crawl4ai: {
       source: { dockerBuild: {} },

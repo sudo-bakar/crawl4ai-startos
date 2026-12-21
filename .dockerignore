@@ -1,2 +1,11 @@
 .git
 .gitmodules
+.startos
+.github
+node_modules
+javascript
+ncc-cache
+docker-images
+*.s9pk
+AGENTS.local.md
+TODO.md

@@ -36,3 +36,5 @@ verified, tried, and decided belongs in the commit message and the PR body.
 
 - **Never mount anything at `/home/appuser/.cache`.** The image bakes the Playwright browsers there, and a mount shadows them so no worker can launch Chromium.
 - **Keep the `fix-permissions` oneshot separate from the daemon.** The `outputs` subpath arrives root-owned on every start, and the server runs as `appuser`.
+- **Never point `CRAWL4AI_ARTIFACT_DIR` at a shared folder the package did not create.** Upstream's janitor unlinks expired files and every non-regular entry directly inside it, whoever put them there.
+- **Never chown or chmod anything on a shared volume but the package's own `crawl4ai` folder.** The rest belongs to the user and to the other services granted the volume.

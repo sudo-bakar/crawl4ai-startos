@@ -26,8 +26,8 @@ need JavaScript render properly.
 
 1. Open the service from your Dashboard. It will be showing a **Set API Token**
    task — run it.
-2. **Copy the token it gives you.** It is shown once. Every request you make
-   from now on needs it, and if you lose it your only option is to run the
+2. **Copy the token it gives you.** It is shown once. Every API request you
+   make from now on needs it, and if you lose it your only option is to run the
    action again and update everything that used the old one.
 3. Wait for the **Web Interface** health check to go green. The service restarts
    with the token applied, which takes a few seconds.
@@ -37,14 +37,20 @@ need JavaScript render properly.
    curl -H "Authorization: Bearer <your-token>" <address>/hooks/info
    ```
 
-   A valid token returns a list of hook actions. (`/health` answers without a
-   token, so it confirms the service is up but tells you nothing about the
-   token.)
+   A valid token returns the available hook actions. (`/health` answers without
+   a token, so it confirms the service is up but tells you nothing about the
+   token; the UI pages also need no token.)
 
 Throughout the rest of this page, `<address>` means the **Web Interface**
 address StartOS shows you, minus the trailing `/playground/` it opens on.
 
 ## Using Crawl4AI
+
+Crawl4AI makes its own outbound connections to every site you crawl. If you
+publish the Web Interface through a tunnel such as StartTunnel to keep your home
+IP private, send the service's outbound traffic through that tunnel too —
+otherwise the sites you crawl see your home IP. If you use a tunnel only because
+your router cannot forward a port, there is nothing to change.
 
 ### Playground
 
@@ -66,8 +72,8 @@ the API directly and leave the playground alone.
 
 ### REST API
 
-Send `Authorization: Bearer <your-token>` on every request except `/health`. A
-minimal crawl:
+Send `Authorization: Bearer <your-token>` on every API request except `/health`
+(the UI pages need no token). A minimal crawl:
 
 ```bash
 curl -X POST \
@@ -98,7 +104,53 @@ When you call `/screenshot` or `/pdf`, the server saves the file and hands you a
 id to fetch it with. **It deletes that file an hour later**, and deletes the
 oldest files early if the store passes 2 GB. This is Crawl4AI's own behavior and
 there is no setting here to change it — download anything you want to keep as
-soon as you have its id, and do not treat the server as storage.
+soon as you have its id, and do not treat the server as storage. The same expiry
+applies when artifacts are written to a shared volume.
+
+### Saving artifacts to a shared volume
+
+By default screenshots and PDFs are stored in the service's own package volume.
+To put them on a shared volume instead:
+
+1. In StartOS, open **System → Shared Volumes** and create a volume, or pick one
+   you already have.
+2. Give Crawl4AI **Read/write** access to it, either there or on this service's
+   **Shared Volumes** tab. A **Read** grant cannot hold artifacts.
+3. Run **Set Output Volume** and pick the volume (or **Package volume (default)**
+   to switch back).
+
+The service restarts when you change the selection and, while a shared volume is
+selected, whenever a volume granted to Crawl4AI changes: a grant added, changed
+or revoked, a rename, or a change in availability or source. New artifacts go
+into a `crawl4ai` folder on the shared volume; existing artifacts are not moved.
+
+Things to know:
+
+- **The `crawl4ai` folder belongs to Crawl4AI.** The server sets that folder's
+  permissions where the share allows it, and its cleanup deletes expired files —
+  and any removable symlink or other non-regular entry — directly inside it,
+  whoever put them there. Subfolders are left alone, but keep other files out of
+  the `crawl4ai` folder; other files in the shared volume are never touched, and
+  the server itself only mounts the `crawl4ai` folder.
+- **If the shared volume already has a `crawl4ai` symlink, file, or non-empty
+  folder without the package's `.managed-by-crawl4ai` marker directory, or a
+  folder whose entries cannot be listed**, the service will not use it: it falls
+  back to its package volume and the **Shared Output Volume** health check
+  reports the problem. Fix, rename, or remove the entry, then run **Set Output
+  Volume** again (or restart the service) to retry. Files added later to an
+  adopted marked folder are still subject to the same cleanup.
+- **Artifacts still expire after an hour** on a shared volume, and the 2 GB cap
+  still applies. A shared volume does not make them durable.
+- **If the selected volume is unavailable or its access is revoked or changed to
+  Read**, the service keeps running on its package volume and the **Shared
+  Output Volume** health check reports the problem. Reconnect the volume or
+  choose another option; a grant change restarts the service by itself.
+- **The selection survives renaming the volume**, because it is tied to the
+  volume's identity, not its name.
+- **A restored shared volume has a new identity and no access grants.** Give
+  Crawl4AI access again and select the restored copy with **Set Output Volume**.
+  Until then the service uses its package volume and the health check reports a
+  problem.
 
 ### Actions
 
@@ -106,15 +158,30 @@ soon as you have its id, and do not treat the server as storage.
   from the **Actions** tab whenever you want to rotate it. Once a token exists,
   StartOS asks you to confirm first, because every client using the old token
   stops working immediately.
+- **Set Output Volume** — chooses the package volume or a shared volume granted
+  **Read/write** for screenshots and PDFs. See
+  [Saving artifacts to a shared volume](#saving-artifacts-to-a-shared-volume).
 
 ## Limitations
 
-- **AI-powered extraction needs a provider key that cannot be set here.** The
-  `/llm` endpoint, LLM extraction, and the `fit`, `bm25`, and `llm` modes of
-  `/md` may fail. Use `/md` with `{"f":"raw"}` for extraction that needs no
-  provider.
-- **`/execute_js` and crawl hooks are turned off** and return an error. The
-  `/hooks/info` endpoint still works.
+- **LLM-backed extraction needs a provider key that cannot be set here.** The
+  `/llm` endpoint, LLM extraction, and `/md` with `f: "llm"` need a key this
+  package does not expose. `/md` with `f: "raw"`, `fit`, or `bm25` works without
+  one.
+- **`/execute_js`, crawl hooks, and deep crawling are turned off** and return an
+  error. The `/hooks/info` endpoint still works.
+- **Some advanced request fields are refused.** Caller-supplied regexes,
+  JavaScript `wait_for`, `browser_mode`, and unknown Markdown options are
+  rejected; screenshot waits are capped. Use the documented request fields.
+- **All API clients share one browser session partition.** The server isolates
+  browser contexts per authenticated principal, but this package gives every
+  client the same operator token.
+- **The bundled browser stays in memory between requests.** The server keeps its
+  browser open after a crawl so the next one starts faster, and it can take a
+  few minutes to close once idle. Plan for roughly a gigabyte of memory once the
+  service has been used, and give the host headroom if you run other
+  memory-hungry services alongside — on a small server, heavy crawling can push
+  it into swapping.
 - **A crawl is cancelled after five minutes** and fails with a timeout instead
   of returning partial results. Split large jobs into smaller ones.
 - **The playground and monitor load their interface from Cloudflare's CDN and
@@ -123,3 +190,9 @@ soon as you have its id, and do not treat the server as storage.
 - **The two pages are readable by anyone who can reach the address**, with no
   token. They show nothing on their own — every button behind them needs the
   token — but if that bothers you, keep the service on addresses you trust.
+- **A shared volume used for artifacts must be granted Read/write**, and the
+  service only uses its dedicated `crawl4ai` folder. Other files in that folder
+  can be removed by the artifact cleanup. On the server's drive or an attached
+  drive the folder belongs to the service's user, so other services or users may
+  not be able to read it directly; on a network share the share's own
+  permissions apply and other services granted the volume can read it.

@@ -1,0 +1,14 @@
+--- a/mcp_bridge.py
++++ b/mcp_bridge.py
+@@ -208,0 +209 @@
++        from mcp.shared.session import SessionMessage
+@@ -217 +218,2 @@
+-                    await ws.send_json(msg.model_dump())
++                    payload = msg.message if hasattr(msg, "message") else msg
++                    await ws.send_json(payload.model_dump())
+@@ -231 +233 @@
+-                await c2s_send.send(first)
++                await c2s_send.send(SessionMessage(first))
+@@ -235 +237 @@
+-                    await c2s_send.send(adapter.validate_python(data))
++                    await c2s_send.send(SessionMessage(adapter.validate_python(data)))

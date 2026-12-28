@@ -62,14 +62,16 @@ print("CA bundles clean")
   is missing.
 
 - The `driver-node` stage replaces only Patchright's private Node. Patchright
-  currently bundles 24.22.1; the stage installs 24.22.3, and the guard requires
+  currently bundles 24.22.1; the stage installs 24.24.0, and the guard requires
   the same major and a strictly newer replacement. Playwright already bundles
-  26.13.1, so it is not in the loop; if a future image regresses it, add a
-  separate major-26 stage rather than reusing the 24.x one. Once Patchright
-  reaches 24.22.3 or newer, remove it from the loop (the guard's `old != new`
-  check fails when the replacement equals the bundled runtime); once no driver
-  needs a replacement, remove the `driver-node` stage and its `--mount`/copy
-  line too. Update the Node stage tag and multi-architecture digest together.
+  26.15.1, so it is not in the loop; if a future image regresses it, add a
+  separate major-26 stage rather than reusing the 24.x one. The loop can be
+  dropped only once Patchright bundles a Node at least as new as the stage's
+  (24.24.0), because the guard requires a strictly newer replacement (its
+  `old != new` check fails when the replacement equals the bundled runtime);
+  once no driver needs a replacement, remove the `driver-node` stage and its
+  `--mount`/copy line too. Update the Node stage tag and multi-architecture
+  digest together.
   The Dockerfile also asserts Playwright Node >= 26.13.1 and Patchright Node >=
   24.22.3 after the replacement.
 
@@ -86,6 +88,10 @@ for driver in ("playwright", "patchright"):
   `SessionMessage` wrappers on the MCP WebSocket bridge; the SSE transport
   already supplies them. Verify both transports after every bump, and remove the
   patch once upstream carries the compatibility fix.
+- Re-check `patches/playground-stream.patch`. Verify that the playground's
+  normal and stress-test views report a streamed crawl as complete only when its
+  final record is `{"status":"completed"}`. Remove the patch when upstream
+  handles completion in both views.
 - Re-read `deploy/docker/entrypoint.sh`, `supervisord.conf`, and `config.yml`
   from upstream at the new tag, and confirm what this package depends on:
   - the entrypoint still resolves the gunicorn bind from `CRAWL4AI_API_TOKEN`

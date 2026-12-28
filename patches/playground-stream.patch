@@ -1,0 +1,141 @@
+Retire when the playground requires a completion record for streamed crawls.
+
+--- a/static/playground/index.html
++++ b/static/playground/index.html
+@@ -708,0 +709,38 @@
++        }
++
++        async function readCrawlStream(response, onText) {
++            const reader = response.body.getReader();
++            const decoder = new TextDecoder();
++            let pending = '';
++            let last;
++            let peakMemory = 0;
++            let parseError = null;
++
++            try {
++                while (true) {
++                    const { value, done } = await reader.read();
++                    const text = decoder.decode(value, { stream: !done });
++                    onText(text);
++                    const lines = (pending + text).split('\n');
++                    // The terminal record need not end with a newline.
++                    pending = done ? '' : lines.pop();
++                    for (const line of lines) {
++                        if (!line.trim()) continue;
++                        try {
++                            last = JSON.parse(line);
++                            peakMemory = Math.max(peakMemory, last.server_memory_mb ?? 0);
++                        } catch (e) {
++                            parseError = 'Invalid crawl stream record';
++                            break;
++                        }
++                    }
++                    if (parseError || done) break;
++                }
++            } finally {
++                reader.releaseLock();
++            }
++
++            const error = parseError || (last?.status === 'completed'
++                ? null
++                : last?.error || 'Crawl stream ended without a completion marker');
++            return { error, peakMemory };
+@@ -816 +853,0 @@
+-                    const reader = response.body.getReader();
+@@ -818,7 +855 @@
+-                    let maxMemory = 0;
+-
+-                    while (true) {
+-                        const { value, done } = await reader.read();
+-                        if (done) break;
+-
+-                        const chunk = new TextDecoder().decode(value);
++                    const { error, peakMemory } = await readCrawlStream(response, (chunk) => {
+@@ -826,14 +857 @@
+-
+-                        // Process each line for memory updates
+-                        chunk.trim().split('\n').forEach(line => {
+-                            if (!line) return;
+-                            try {
+-                                const obj = JSON.parse(line);
+-                                if (obj.server_memory_mb) {
+-                                    maxMemory = Math.max(maxMemory, obj.server_memory_mb);
+-                                }
+-                            } catch (e) {
+-                                console.error('Error parsing stream line:', e);
+-                            }
+-                        });
+-                    }
++                    });
+@@ -843,2 +861,3 @@
+-                    updateStatus('success', time, null, maxMemory);
+-                    document.querySelector('#response-content code').textContent = text;
++                    updateStatus(error ? 'error' : 'success', time, null, peakMemory);
++                    document.querySelector('#response-content code').textContent =
++                        error ? `${error}\n\n${text}` : text;
+@@ -922,0 +942 @@
++            let completedBatches = 0;
+@@ -936,0 +957,10 @@
++                    const response = await authFetch(api, {
++                        method: 'POST',
++                        headers: { 'Content-Type': 'application/json' },
++                        body: JSON.stringify(payload)
++                    });
++                    if (!response.ok) {
++                        const data = await response.json().catch(() => ({}));
++                        throw new Error(httpErrorMessage(response, data));
++                    }
++
+@@ -938,20 +968,5 @@
+-                        const response = await authFetch(api, {
+-                            method: 'POST',
+-                            headers: { 'Content-Type': 'application/json' },
+-                            body: JSON.stringify(payload)
+-                        });
+-
+-                        const reader = response.body.getReader();
+-                        let maxMem = 0;
+-                        while (true) {
+-                            const { value, done } = await reader.read();
+-                            if (done) break;
+-                            const text = new TextDecoder().decode(value);
+-                            text.split('\n').forEach(line => {
+-                                try {
+-                                    const obj = JSON.parse(line);
+-                                    if (obj.server_memory_mb) {
+-                                        maxMem = Math.max(maxMem, obj.server_memory_mb);
+-                                    }
+-                                } catch { }
+-                            });
++                        const stream = await readCrawlStream(response, () => {});
++                        memory = stream.peakMemory;
++                        if (stream.error) {
++                            peakMemory = Math.max(peakMemory, memory || 0);
++                            throw new Error(stream.error);
+@@ -959,2 +973,0 @@
+-
+-                        memory = maxMem;
+@@ -962,6 +974,0 @@
+-                        const response = await authFetch(api, {
+-                            method: 'POST',
+-                            headers: { 'Content-Type': 'application/json' },
+-                            body: JSON.stringify(payload)
+-                        });
+-
+@@ -974,0 +982,2 @@
++                    completed += batch.length;
++                    completedBatches++;
+@@ -982 +990,0 @@
+-                completed += batch.length;
+@@ -985 +993,3 @@
+-                document.getElementById('stress-avg-time').textContent = Math.round(totalTime / (index + 1));
++                document.getElementById('stress-avg-time').textContent = completedBatches
++                    ? Math.round(totalTime / completedBatches)
++                    : 0;
+@@ -1007 +1017,4 @@
+-                        logEl.textContent += '\n✅ Stress test completed\n';
++                        const failedBatches = chunks.length - completedBatches;
++                        logEl.textContent += failedBatches
++                            ? `\n✖ Failed batches: ${failedBatches}\n`
++                            : '\n✅ Stress test completed\n';

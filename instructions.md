@@ -6,6 +6,7 @@ first thing to do after installing, and StartOS will prompt you for it.
 ## Documentation
 
 - [Crawl4AI self-hosting guide](https://docs.crawl4ai.com/core/self-hosting/) — every endpoint the server exposes and what it returns.
+- [Crawl parameters reference](https://docs.crawl4ai.com/api/parameters/) — upstream configuration options, including viewport, device scale factor, and virtual scrolling. The REST API restricts some options; see [Limitations](#limitations).
 - [Upstream README](https://github.com/unclecode/crawl4ai#readme) — feature overview and quick-start.
 
 ## What you get on StartOS
@@ -171,19 +172,23 @@ Things to know:
 - **`/execute_js`, crawl hooks, and deep crawling are turned off** and return an
   error. The `/hooks/info` endpoint still works.
 - **Some advanced request fields are refused.** Caller-supplied regexes,
-  JavaScript `wait_for`, `browser_mode`, and unknown Markdown options are
-  rejected; screenshot waits are capped. Use the documented request fields.
-- **All API clients share one browser session partition.** The server isolates
-  browser contexts per authenticated principal, but this package gives every
-  client the same operator token.
+  JavaScript `wait_for`, `browser_mode` other than `dedicated`, and unknown
+  Markdown options are rejected. Screenshot waits, scroll count, scroll wait,
+  viewport dimensions, and device scale factor are capped.
+- **All API clients share one browser session partition and result cache.** The
+  server isolates browser contexts and cache entries per authenticated
+  principal, but this package gives every client the same operator token.
 - **The bundled browser stays in memory between requests.** The server keeps its
   browser open after a crawl so the next one starts faster, and it can take a
   few minutes to close once idle. Plan for roughly a gigabyte of memory once the
   service has been used, and give the host headroom if you run other
   memory-hungry services alongside — on a small server, heavy crawling can push
   it into swapping.
-- **A crawl is cancelled after five minutes** and fails with a timeout instead
-  of returning partial results. Split large jobs into smaller ones.
+- **Crawls have a five-minute processing deadline.** A non-streaming `/crawl`
+  that times out fails without returning partial results. If a streaming crawl
+  times out, it sends an error record (`Crawl exceeded the time limit`) instead
+  of the completion marker. The playground reports incomplete streams as
+  errors. Split large jobs into smaller batches.
 - **The playground and monitor load their interface from Cloudflare's CDN and
   Google Fonts.** They will not render on a device without internet access, and
   opening them tells those providers you did. The API is unaffected.

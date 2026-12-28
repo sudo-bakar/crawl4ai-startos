@@ -1,5 +1,5 @@
-FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS driver-node
-FROM unclecode/crawl4ai:0.9.6@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68
+FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS driver-node
+FROM unclecode/crawl4ai:0.9.7@sha256:4164cb5aa9e5541c9ed1ddc68e76080c6faf1224e0f3594fca1aedaaacf7be8c
 USER root
 # The image's mcp 1.30 requires SessionMessage wrappers on the WebSocket
 # bridge; the SSE transport already supplies them. Remove this patch when
@@ -14,6 +14,80 @@ RUN patch -p1 -d /app < /tmp/mcp-bridge.patch \
      | grep -q 'adapter = TypeAdapter(JSONRPCMessage)' \
  && grep -q 'c2s_send.send(SessionMessage(first))' /app/mcp_bridge.py \
  && rm /tmp/mcp-bridge.patch
+COPY patches/playground-stream.patch /tmp/playground-stream.patch
+# The image's playground marks every stream close as success. The patch makes
+# both views require the completion record; assert the changed blocks landed
+# in the intended functions before the build can pass.
+RUN patch --batch --forward --fuzz=0 -p1 -d /app < /tmp/playground-stream.patch \
+ && rm /tmp/playground-stream.patch
+RUN python - <<'PY'
+from pathlib import Path
+
+text = Path('/app/static/playground/index.html').read_text(encoding='utf-8')
+
+
+def block(start, end):
+    i = text.index(start)
+    j = text.index(end, i)
+    return text[i:j]
+
+
+helper = block(
+    'async function readCrawlStream(response, onText) {',
+    '// Main run function',
+)
+for snippet in (
+    'const reader = response.body.getReader();',
+    'const decoder = new TextDecoder();',
+    'decoder.decode(value, { stream: !done })',
+    "pending = done ? '' : lines.pop();",
+    "parseError = 'Invalid crawl stream record';",
+    'if (parseError || done) break;',
+    "last?.status === 'completed'",
+    "const error = parseError || (last?.status === 'completed'",
+    'return { error, peakMemory };',
+):
+    if snippet not in helper:
+        raise SystemExit(f'playground stream patch missing in helper: {snippet}')
+
+normal = block(
+    'const { error, peakMemory } = await readCrawlStream(response, (chunk) => {',
+    '} else {\n                    // Regular request',
+)
+for snippet in (
+    'text += chunk;',
+    "updateStatus(error ? 'error' : 'success', time, null, peakMemory);",
+    'error ? `${error}\\n\\n${text}` : text',
+):
+    if snippet not in normal:
+        raise SystemExit(f'playground stream patch missing in normal view: {snippet}')
+
+stress = block(
+    'const processBatch = async (batch, index) => {',
+    '// Event listeners',
+)
+for snippet in (
+    'const stream = await readCrawlStream(response, () => {});',
+    'memory = stream.peakMemory;',
+    'if (stream.error) {',
+    'peakMemory = Math.max(peakMemory, memory || 0);',
+    'throw new Error(stream.error);',
+    'completed += batch.length;',
+    'completedBatches++;',
+    'const failedBatches = chunks.length - completedBatches;',
+):
+    if snippet not in stress:
+        raise SystemExit(f'playground stream patch missing in stress view: {snippet}')
+if stress.index('memory = stream.peakMemory;') > stress.index('if (stream.error) {'):
+    raise SystemExit('playground stress peak-memory assignment must precede error check')
+if stress.index('peakMemory = Math.max(peakMemory, memory || 0);') > stress.index(
+    'throw new Error(stream.error);'
+):
+    raise SystemExit('playground stress must update peak memory before throwing')
+if text.count('completed += batch.length;') != 1:
+    raise SystemExit('playground stress completion counter must occur exactly once')
+print('playground stream patch assertions passed')
+PY
 # The selected image supplies a CA bundle that passes the compromised-root check,
 # certifi, Pillow, Brotli, and the Python driver floors. Fail the build if a
 # future image regresses any of them. The floors script also imports packaging,
@@ -49,8 +123,9 @@ for path in (Path("/etc/ssl/certs/ca-certificates.crt"), Path(certifi.where())):
 
 print(f"certifi {certifi_version}, Pillow {pillow_version}, driver floors and CA bundles clean")
 PY
-# Playwright ships a patched Node in this image; Patchright still carries an
-# older one. Replacing it must preserve the major and never downgrade.
+# Playwright ships its patched Node (v26.15.1) in this image; Patchright still
+# carries an older one (v24.22.1). Replacing it must preserve the major and
+# never downgrade.
 RUN --mount=type=bind,from=driver-node,source=/usr/local/bin/node,target=/tmp/node \
     new="$(/tmp/node --version)" \
  && for driver in patchright; do \

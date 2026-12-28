@@ -43,13 +43,12 @@ artifacts to a shared volume the user grants it.
 ## Image and Container Runtime
 
 One upstream image with a permissions oneshot in front of it. The root
-`Dockerfile` applies a compatibility patch to the MCP WebSocket bridge and
-replaces the private Node binary bundled with the Python Patchright driver with
-a patched release of the same major; Playwright's driver already ships a patched
-Node, and the upstream image supplies a CA bundle that passes the
-compromised-root check, certifi, Pillow, Brotli, and the Python driver floors.
-Build guards reject a major change, a downgrade, a floor regression, or an MCP
-bridge patch that did not land. The upstream and Node images are digest-pinned;
+`Dockerfile` patches the MCP WebSocket bridge and the playground's stream
+status. It replaces Patchright's private Node with a patched release of the
+same major. Playwright's driver already ships a patched Node. Build guards
+reject a Node major change or downgrade, a Python dependency below its floor,
+the compromised eMudhra root in the system or certifi bundle, or a patch that
+does not apply. The upstream and Node images are digest-pinned;
 Python driver packages and baked browser revisions stay unchanged.
 
 | Property      | Value                          |
@@ -348,13 +347,14 @@ behave differently behind the StartOS proxy.
    (`CRAWL4AI_ALLOW_DEEP_CRAWL=true`) that the package does not set, so requests
    carrying a `deep_crawl_strategy` are refused.
 3. **Upstream's request-body hardening is in force.** Caller-supplied regexes,
-   JavaScript `wait_for`, `browser_mode`, and unknown Markdown options are
-   refused in request bodies; screenshot waits are capped; and chunked bodies
-   over 10 MiB get a `413`. API clients that use those fields must change.
-4. **All clients share one browser-context partition.** The server partitions
-   browser contexts by authenticated principal, but this package issues one
-   operator token, so every client is the same principal. JWT and per-client
-   isolation are not exposed.
+   JavaScript `wait_for`, `browser_mode` other than `dedicated`, and unknown
+   Markdown options are refused in request bodies. Screenshot waits, scroll
+   count, scroll wait, viewport dimensions, and device scale factor are capped.
+   Chunked bodies over 10 MiB get a `413`.
+4. **All clients share one browser-context partition and result cache.** The
+   server partitions browser contexts and cache entries by authenticated
+   principal, but this package issues one operator token, so every client is the
+   same principal. JWT and per-client isolation are not exposed.
 5. **Rate limiting counts the proxy, not the client.** Upstream's trusted-proxy
    list is empty, so every request appears to come from the StartOS reverse
    proxy and the limit is shared across all callers rather than applied per
@@ -362,11 +362,14 @@ behave differently behind the StartOS proxy.
 6. **Artifacts expire after an hour and the limit cannot be changed.** That is
    upstream's default; the package exposes no override, so screenshots and PDFs
    must be downloaded promptly.
-7. **A crawl is cancelled after five minutes.** Upstream's default per-request
-   deadline (`limits.wall_clock_s`) is 300 seconds, and a request that exceeds
-   it fails with a `504` instead of returning partial results. Synchronous
-   requests and background jobs share the same handler, so both are subject to
-   it. Larger jobs have to be split.
+7. **Crawls have a five-minute processing deadline.** Upstream's default
+   `limits.wall_clock_s` is 300 seconds. A non-streaming `/crawl` that exceeds it
+   returns `504` without partial results; a background crawl reports a failed
+   job. `/crawl/stream` and `/crawl` with `crawler_config.stream: true` return
+   results as they arrive. On timeout the stream ends with an error record (`Crawl exceeded the
+   time limit`) instead of `{"status":"completed"}`. The playground reports
+   streams without a completion marker as errors. Split large jobs into smaller
+   batches.
 8. **The playground and monitor are not self-contained, and load third-party
    scripts with no integrity pinning.** Upstream builds both pages from
    CodeMirror, highlight.js and clipboard.js on `cdnjs.cloudflare.com`,

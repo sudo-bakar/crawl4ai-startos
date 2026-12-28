@@ -1,108 +1,88 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '0.9.6:0',
+  version: '0.9.7:0',
   releaseNotes: {
-    en_US: `Updated Crawl4AI to 0.9.6, including the 0.9.5 and 0.9.6 security releases.
+    en_US: `Updated Crawl4AI to 0.9.7, a security and bug-fix release.
 
 **Security**
 
-- 0.9.5 and 0.9.6 close 17 coordinated-disclosure advisories, including SSRF paths, ReDoS through caller-supplied regexes, request-size limit bypasses, and a monitor memory leak.
-- Browser contexts are now partitioned by authenticated principal. This package uses one operator token, so all clients remain in one partition.
+- 0.9.7 closes six coordinated-disclosure advisories: JavaScript injection through iframe processing when enabled, memory exhaustion from a crafted table header, unbounded virtual-scroll and streaming behavior, cross-caller sharing of result-cache entries, a regular-expression denial of service in \`robots.txt\` wildcard matching, and a bypass of the viewport and device-scale-factor caps.
 
-**Shared volumes**
+**Request limits**
 
-- Crawl4AI can now write screenshot and PDF artifacts to a shared volume you grant it read/write access to, selected with the new **Set Output Volume** action. Artifacts go in a \`crawl4ai\` folder on the volume and keep the one-hour expiry.
-- If the selected volume is unavailable, no longer granted, only read-only, or its \`crawl4ai\` folder cannot be used, Crawl4AI falls back to its package volume and the **Shared Output Volume** health check reports it.
+- Untrusted request fields are capped: scroll count, scroll wait, viewport dimensions, and device scale factor.
+- Streaming crawls (\`/crawl/stream\`) are bounded by the five-minute deadline. When a stream exceeds it, the server ends it with an error record (\`Crawl exceeded the time limit\`) and sends no completion marker. The playground reports a stream that ends without that marker as an error.
 
-**Changes**
+**Result cache**
 
-- Some request bodies that use caller-supplied regexes, JavaScript \`wait_for\`, \`browser_mode\`, or unknown Markdown options are now rejected; screenshot waits are capped.
-- MCP over WebSocket now works.
-- Monitor reads now require the admin token. The package's API token is admin.
-- Deep crawling remains off; it requires an upstream opt-in this package does not expose.
+- Cached results are keyed by caller identity. Because this package provides a single operator API token, all clients using that token share one result cache, as they do one browser-context partition.
 
-Existing API tokens, artifacts, and settings need no action. [Full changelog](https://github.com/unclecode/crawl4ai/blob/v0.9.6/CHANGELOG.md)`,
-    es_ES: `Se actualizó Crawl4AI a 0.9.6, incluidas las versiones de seguridad 0.9.5 y 0.9.6.
+Existing API tokens and settings need no action. [Full changelog](https://github.com/unclecode/crawl4ai/blob/v0.9.7/CHANGELOG.md)`,
+    es_ES: `Se actualizó Crawl4AI a 0.9.7, una versión de seguridad y corrección de errores.
 
 **Seguridad**
 
-- 0.9.5 y 0.9.6 cierran 17 avisos divulgados de forma coordinada, entre ellos rutas SSRF, ReDoS mediante expresiones regulares proporcionadas por el cliente, omisiones en los límites de tamaño de las solicitudes y una fuga de memoria en el monitor.
-- Los contextos del navegador ahora se dividen por principal autenticado. Este paquete usa un único token de operador, por lo que todos los clientes permanecen en una sola partición.
+- 0.9.7 cierra seis avisos divulgados de forma coordinada: inyección de JavaScript mediante el procesamiento de iframes cuando está habilitado, agotamiento de memoria mediante una cabecera de tabla manipulada, comportamiento sin límite en el desplazamiento virtual y el streaming, entradas de caché de resultados compartidas entre clientes, una denegación de servicio por expresión regular en la coincidencia de comodines de \`robots.txt\` y una omisión de los límites de viewport y factor de escala del dispositivo.
 
-**Volúmenes compartidos**
+**Límites de solicitud**
 
-- Ahora Crawl4AI puede escribir capturas de pantalla y PDF en un volumen compartido al que le concedas acceso de lectura/escritura, seleccionado con la nueva acción **Establecer volumen de salida**. Los artefactos se guardan en una carpeta \`crawl4ai\` del volumen y conservan la caducidad de una hora.
-- Si el volumen seleccionado no está disponible, ya no está concedido, es de solo lectura o su carpeta \`crawl4ai\` no se puede usar, Crawl4AI usa el volumen del paquete y la comprobación de estado **Volumen de salida compartido** lo informa.
+- Los campos de solicitud no confiables están limitados: número de desplazamientos, espera entre desplazamientos, dimensiones del viewport y factor de escala del dispositivo.
+- Los rastreos en streaming (\`/crawl/stream\`) están acotados por el plazo de cinco minutos. Si un stream lo supera, el servidor lo finaliza con un registro de error (\`Crawl exceeded the time limit\`) y no envía marcador de finalización. El playground informa de un stream que termina sin ese marcador como un error.
 
-**Cambios**
+**Caché de resultados**
 
-- Ahora se rechazan algunas solicitudes que usan expresiones regulares del cliente, \`wait_for\` con JavaScript, \`browser_mode\` u opciones desconocidas de Markdown; las esperas de captura de pantalla tienen un límite.
-- MCP por WebSocket ahora funciona.
-- La lectura del monitor ahora requiere el token de administrador. El token de API del paquete es de administrador.
-- El rastreo profundo sigue desactivado; requiere una opción de upstream que este paquete no expone.
+- Los resultados en caché se identifican por la identidad del llamador. Como este paquete ofrece un único token de API de operador, todos los clientes que lo usan comparten una misma caché de resultados, igual que comparten una partición del contexto del navegador.
 
-Los tokens, artefactos y ajustes existentes no necesitan cambios. [Registro de cambios completo](https://github.com/unclecode/crawl4ai/blob/v0.9.6/CHANGELOG.md)`,
-    de_DE: `Crawl4AI wurde auf 0.9.6 aktualisiert, einschließlich der Sicherheitsversionen 0.9.5 und 0.9.6.
+Los tokens y ajustes de API existentes no necesitan cambios. [Registro de cambios completo](https://github.com/unclecode/crawl4ai/blob/v0.9.7/CHANGELOG.md)`,
+    de_DE: `Crawl4AI wurde auf 0.9.7 aktualisiert, eine Sicherheits- und Fehlerbehebungsversion.
 
 **Sicherheit**
 
-- 0.9.5 und 0.9.6 schließen 17 koordiniert gemeldete Sicherheitslücken, darunter SSRF-Pfade, ReDoS durch vom Client bereitgestellte reguläre Ausdrücke, Umgehungen der Größenbeschränkung für Anfragen und ein Speicherleck im Monitor.
-- Browser-Kontexte werden jetzt nach authentifiziertem Principal getrennt. Dieses Paket verwendet ein einziges Operator-Token, sodass alle Clients in einer Partition bleiben.
+- 0.9.7 schließt sechs koordiniert gemeldete Sicherheitslücken: JavaScript-Injektion durch die Verarbeitung von iframes, wenn sie aktiviert ist, Speichererschöpfung durch einen manipulierten Tabellenkopf, unbegrenztes Verhalten bei virtuellem Scrollen und Streaming, zwischen Aufrufern geteilte Ergebnis-Cache-Einträge, eine Regular-Expression-Denial-of-Service in der Wildcard-Erkennung von \`robots.txt\` sowie eine Umgehung der Grenzen für Viewport und Geräteskalierungsfaktor.
 
-**Gemeinsame Volumes**
+**Anfragegrenzen**
 
-- Crawl4AI kann Screenshots und PDFs jetzt in einem gemeinsamen Volume speichern, für das du Lese-/Schreibzugriff erteilst; ausgewählt wird es über die neue Aktion **Ausgabevolumen festlegen**. Artefakte landen im Ordner \`crawl4ai\` des Volumes und behalten die Ablaufzeit von einer Stunde.
-- Ist das ausgewählte Volume nicht verfügbar, nicht mehr freigegeben, nur schreibgeschützt oder kann sein Ordner \`crawl4ai\` nicht verwendet werden, verwendet Crawl4AI das Paketvolume und die Statusprüfung **Gemeinsames Ausgabevolumen** meldet dies.
+- Nicht vertrauenswürdige Anfragefelder sind begrenzt: Scroll-Anzahl, Wartezeit zwischen Scrolls, Viewport-Abmessungen und Geräteskalierungsfaktor.
+- Streaming-Crawls (\`/crawl/stream\`) sind an die Frist von fünf Minuten gebunden. Überschreitet ein Stream sie, beendet der Server ihn mit einem Fehlereintrag (\`Crawl exceeded the time limit\`) und sendet kein Abschlussmerkmal. Der Playground meldet einen Stream, der ohne dieses Merkmal endet, als Fehler.
 
-**Änderungen**
+**Ergebnis-Cache**
 
-- Einige Anfragen mit vom Client bereitgestellten regulären Ausdrücken, JavaScript-\`wait_for\`, \`browser_mode\` oder unbekannten Markdown-Optionen werden jetzt abgelehnt; Wartezeiten für Screenshots sind begrenzt.
-- MCP über WebSocket funktioniert jetzt.
-- Das Lesen des Monitors erfordert jetzt das Admin-Token. Das API-Token des Pakets hat Admin-Rechte.
-- Deep Crawling bleibt deaktiviert; es erfordert eine Upstream-Option, die dieses Paket nicht bereitstellt.
+- Zwischengespeicherte Ergebnisse werden nach der Identität des Aufrufers getrennt. Da dieses Paket ein einziges Operator-API-Token bereitstellt, teilen alle Clients mit diesem Token einen Ergebnis-Cache, so wie sie sich auch eine Browser-Kontextpartition teilen.
 
-Vorhandene API-Token, Artefakte und Einstellungen müssen nicht geändert werden. [Vollständiges Changelog](https://github.com/unclecode/crawl4ai/blob/v0.9.6/CHANGELOG.md)`,
-    pl_PL: `Zaktualizowano Crawl4AI do 0.9.6, wraz z wydaniami bezpieczeństwa 0.9.5 i 0.9.6.
+Vorhandene API-Token und Einstellungen müssen nicht geändert werden. [Vollständiges Changelog](https://github.com/unclecode/crawl4ai/blob/v0.9.7/CHANGELOG.md)`,
+    pl_PL: `Zaktualizowano Crawl4AI do 0.9.7, wydania bezpieczeństwa i poprawek błędów.
 
 **Bezpieczeństwo**
 
-- 0.9.5 i 0.9.6 zamykają 17 podatności zgłoszonych w trybie skoordynowanym, w tym ścieżki SSRF, ReDoS przez wyrażenia regularne dostarczane przez klienta, obejścia limitu rozmiaru żądań oraz wyciek pamięci w monitorze.
-- Konteksty przeglądarki są teraz rozdzielane według uwierzytelnionego podmiotu. Ten pakiet używa jednego tokena operatora, więc wszyscy klienci pozostają w jednej partycji.
+- 0.9.7 zamyka sześć podatności zgłoszonych w trybie skoordynowanym: wstrzyknięcie JavaScript przez przetwarzanie iframe, gdy jest włączone, wyczerpanie pamięci przez spreparowany nagłówek tabeli, nieograniczone zachowanie wirtualnego przewijania i strumieniowania, współdzielone między wywołującymi wpisy pamięci podręcznej wyników, atak typu odmowa usługi przez wyrażenie regularne w dopasowaniu wieloznaczników \`robots.txt\` oraz obejście limitów rozmiaru okna i współczynnika skalowania urządzenia.
 
-**Woluminy współdzielone**
+**Limity żądań**
 
-- Crawl4AI może teraz zapisywać zrzuty ekranu i pliki PDF na woluminie współdzielonym z przyznanym prawem zapisu, wybieranym nową akcją **Ustaw wolumin wyjściowy**. Artefakty trafiają do folderu \`crawl4ai\` na woluminie i zachowują godzinny czas ważności.
-- Jeśli wybrany wolumin jest niedostępny, nie jest już udostępniony, ma dostęp tylko do odczytu lub jego folder \`crawl4ai\` nie może zostać użyty, Crawl4AI używa woluminu pakietu, a kontrola stanu **Współdzielony wolumin wyjściowy** to zgłasza.
+- Niezaufane pola żądań są ograniczone: liczba przewinięć, oczekiwanie między przewinięciami, wymiary okna i współczynnik skalowania urządzenia.
+- Żądania do \`/crawl/stream\` są ograniczone pięciominutowym terminem. Gdy strumień go przekroczy, serwer kończy go wpisem błędu (\`Crawl exceeded the time limit\`) i nie wysyła znacznika zakończenia. Playground zgłasza strumień, który kończy się bez tego znacznika, jako błąd.
 
-**Zmiany**
+**Pamięć podręczna wyników**
 
-- Niektóre żądania korzystające z wyrażeń regularnych klienta, \`wait_for\` w JavaScripcie, \`browser_mode\` lub nieznanych opcji Markdown są teraz odrzucane; oczekiwanie na zrzut ekranu ma limit.
-- MCP przez WebSocket teraz działa.
-- Odczyt monitora wymaga teraz tokena administratora. Token API pakietu ma uprawnienia administratora.
-- Głębokie indeksowanie pozostaje wyłączone; wymaga opcji upstream, której ten pakiet nie udostępnia.
+- Wyniki w pamięci podręcznej są rozdzielane według tożsamości wywołującego. Ponieważ ten pakiet udostępnia jeden token API operatora, wszyscy klienci używający tego tokena dzielą jedną pamięć podręczną wyników, podobnie jak dzielą jedną partycję kontekstu przeglądarki.
 
-Istniejące tokeny API, artefakty i ustawienia nie wymagają zmian. [Pełny dziennik zmian](https://github.com/unclecode/crawl4ai/blob/v0.9.6/CHANGELOG.md)`,
-    fr_FR: `Crawl4AI a été mis à jour vers 0.9.6, y compris les versions de sécurité 0.9.5 et 0.9.6.
+Istniejące tokeny API i ustawienia nie wymagają zmian. [Pełny dziennik zmian](https://github.com/unclecode/crawl4ai/blob/v0.9.7/CHANGELOG.md)`,
+    fr_FR: `Crawl4AI a été mis à jour vers 0.9.7, une version de sécurité et de corrections de bogues.
 
 **Sécurité**
 
-- 0.9.5 et 0.9.6 corrigent 17 avis divulgués de manière coordonnée, notamment des chemins SSRF, des ReDoS via des expressions régulières fournies par le client, des contournements de la limite de taille des requêtes et une fuite de mémoire dans le moniteur.
-- Les contextes de navigateur sont désormais séparés par principal authentifié. Ce paquet utilise un seul jeton d'opérateur, donc tous les clients restent dans une seule partition.
+- 0.9.7 corrige six avis divulgués de manière coordonnée : injection de JavaScript via le traitement des iframes lorsqu'il est activé, épuisement de mémoire via un en-tête de tableau forgé, comportement non borné du défilement virtuel et du streaming, entrées de cache de résultats partagées entre appelants, déni de service par expression régulière dans la correspondance des jokers de \`robots.txt\` et contournement des limites de viewport et de facteur d'échelle de l'appareil.
 
-**Volumes partagés**
+**Limites des requêtes**
 
-- Crawl4AI peut désormais écrire les captures d'écran et les PDF sur un volume partagé auquel vous accordez l'accès en lecture/écriture, sélectionné avec la nouvelle action **Définir le volume de sortie**. Les artefacts sont placés dans un dossier \`crawl4ai\` du volume et conservent l'expiration d'une heure.
-- Si le volume sélectionné est indisponible, n'est plus accordé, est en lecture seule ou si son dossier \`crawl4ai\` n'est pas utilisable, Crawl4AI revient au volume du paquet et le contrôle d'état **Volume de sortie partagé** le signale.
+- Les champs de requête non fiables sont plafonnés : nombre de défilements, attente entre les défilements, dimensions de la fenêtre et facteur d'échelle de l'appareil.
+- Les requêtes vers \`/crawl/stream\` sont bornées par la limite de cinq minutes. Lorsqu'un flux la dépasse, le serveur l'arrête avec un enregistrement d'erreur (\`Crawl exceeded the time limit\`) et n'envoie pas de marqueur de fin. Le playground signale comme une erreur un flux qui se termine sans ce marqueur.
 
-**Changements**
+**Cache de résultats**
 
-- Certaines requêtes utilisant des expressions régulières fournies par le client, \`wait_for\` en JavaScript, \`browser_mode\` ou des options Markdown inconnues sont désormais refusées ; l'attente des captures d'écran est plafonnée.
-- MCP sur WebSocket fonctionne désormais.
-- La lecture du moniteur nécessite désormais le jeton d'administrateur. Le jeton d'API du paquet est administrateur.
-- Le crawl profond reste désactivé ; il nécessite une option amont que ce paquet n'expose pas.
+- Les résultats en cache sont distingués par l'identité de l'appelant. Comme ce paquet fournit un seul jeton d'API opérateur, tous les clients utilisant ce jeton partagent un même cache de résultats, de la même façon qu'ils partagent une même partition de contexte de navigateur.
 
-Les jetons d'API, artefacts et réglages existants ne nécessitent aucune action. [Journal des modifications complet](https://github.com/unclecode/crawl4ai/blob/v0.9.6/CHANGELOG.md)`,
+Les jetons d'API et les réglages existants ne nécessitent aucune action. [Journal des modifications complet](https://github.com/unclecode/crawl4ai/blob/v0.9.7/CHANGELOG.md)`,
   },
   migrations: {
     up: async ({ effects }) => {},
